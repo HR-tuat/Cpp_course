@@ -69,7 +69,7 @@ build_flags = -Wall
 | 第12回 | `12-abstract` | 純粋仮想関数。抽象クラスは実体を作れない |
 | 第13回 | `13-polymorphism` | `Sensor*` だけで3種類を回す |
 | 第14回 | `14-design` | 1クラス1責務。まとめ役に計算式を置かない |
-| 第15回 | `15-mcu-design` | ここまでの道具を1つのプログラムに組む |
+| 第15回 | `15-mcu-design` | クラスなしで書いた完成形。これをクラスに組み直す |
 | 第16回 | `16-stl-vector` | `std::vector`。個数が実行時に決まる場合 |
 | 第17回 | `17-smart-pointer` | `unique_ptr`。`free heap` の増減を見る |
 | 第18回 | `18-relations` | 前方宣言で循環includeを切る |
