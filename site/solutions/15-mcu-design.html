@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="第15回 解答例。5つのクラスを分割実装し、最終課題の下書きにする。">
+  <meta name="description" content="第15回 解答例。5つのクラスとまとめ役を設計し、クラスなしの版から組み直す。">
   <title>第15回 解答例 | マイコンのためのC++講座</title>
   <script>
     // 保存済みのテーマと表示対象者を描画前に適用する（切り替え時のちらつき防止）
@@ -51,7 +51,16 @@
           <p class="lead">演習の解答例。まず自分で書いてから読むこと。</p>
         </header>
 
-        <aside class="callout callout-tip"><p class="callout-title">ポイント</p><p>解答例はひとつの書き方にすぎない。動作が同じでも書き方が違うのは問題ない。大切なのは「なぜそう書いたか」を説明できること。</p></aside>
+        <aside class="callout callout-tip"><p class="callout-title">ポイント</p><p>解答例はひとつの設計にすぎない。この回には唯一の正解がない。クラスの分け方やメンバ関数の名前が違っても、本文の仕様どおりに動き、なぜそう分けたかを説明できれば正しい。</p></aside>
+
+        <h2 id="クラス図">クラス図</h2>
+
+        <figure class="diagram"><pre>Controller（まとめ役）
+ ├── LED          点ける・消す・入れ替える
+ ├── Motor        速さを0〜100に丸めて出す
+ ├── IMU ──▷ Sensor（抽象クラス）
+ ├── Sensor* sensors[]   種類を問わず読み直す
+ └── FlightMode   enum class</pre></figure>
 
         <h2 id="ファイル構成">ファイル構成</h2>
 
@@ -60,15 +69,35 @@
 ├── IMU.hpp             Sensorを継承
 ├── LED.hpp
 ├── Motor.hpp
-└── FlightMode.hpp      enum class
+├── FlightMode.hpp      enum class
+└── Controller.hpp      まとめ役
 
 src/
 ├── IMU.cpp
 ├── LED.cpp
 ├── Motor.cpp
+├── Controller.cpp
 └── main.cpp</pre></figure>
 
         <aside class="callout callout-note"><p class="callout-title">補足</p><p><code>Sensor.hpp</code>に対応する<code>Sensor.cpp</code>がないのは、純粋仮想関数だけを持つためである。<code>FlightMode.hpp</code>も同様に、enumの定義だけなら<code>.cpp</code>は不要。</p></aside>
+
+        <h2 id="設計の理由">設計の理由</h2>
+
+        <div class="table-wrap">
+        <table>
+          <thead><tr><th>本文の仕様</th><th>この解答例での実現</th><th>学んだ回</th></tr></thead>
+          <tbody>
+          <tr><td>LEDは今点いているかを自分で覚えている</td><td><code>state</code>を<code>private</code>に持つ</td><td>第6〜8回</td></tr>
+          <tr><td>モータの速さを外から書き換えられない・範囲外は丸める</td><td><code>speed</code>を<code>private</code>にし、<code>setSpeed()</code>の中で丸める</td><td>第8回</td></tr>
+          <tr><td>読み直す手順をどのセンサにも共通の約束にする</td><td><code>Sensor</code>を純粋仮想関数<code>update()</code>だけの抽象クラスにする</td><td>第12回</td></tr>
+          <tr><td>IMUはセンサの一種</td><td><code>IMU : public Sensor</code>で<code>update()</code>を<code>override</code></td><td>第10〜11回</td></tr>
+          <tr><td>姿勢は読めるが書き換えられない</td><td>メンバ変数は<code>private</code>、取り出しは<code>const</code>のゲッタだけ</td><td>第5・8回</td></tr>
+          <tr><td>センサの種類を気にせず全部を読み直す</td><td><code>Sensor*</code>の配列を回す</td><td>第13回</td></tr>
+          <tr><td>モードは3つのどれかにしかならない</td><td><code>enum class FlightMode</code></td><td>第9回</td></tr>
+          <tr><td>まとめ役</td><td><code>Controller</code>クラス。部品を持ち、順番に呼ぶだけ</td><td>第14回</td></tr>
+          </tbody>
+        </table>
+      </div>
 
         <h2 id="sensor-flightmode">Sensor / FlightMode</h2>
 
@@ -119,6 +148,9 @@ IMU::IMU()
 
 void IMU::update() {
     // 実機では姿勢センサから読み取る
+    roll += 0.5f;
+    pitch += 0.2f;
+    yaw += 0.1f;
 }
 
 float IMU::getRoll() const {
@@ -133,9 +165,111 @@ float IMU::getYaw() const {
     return yaw;
 }</code></pre></figure>
 
-        <h2 id="main-cpp">main.cpp</h2>
+        <h2 id="led">LED</h2>
 
-        <figure class="code"><figcaption>src/main.cpp</figcaption><pre><code class="language-cpp">#include &lt;Arduino.h&gt;
+        <figure class="code"><figcaption>include/LED.hpp</figcaption><pre><code class="language-cpp">#pragma once
+
+class LED {
+public:
+    explicit LED(int pin);
+
+    void begin();
+    void on();
+    void off();
+    void toggle();
+
+private:
+    int pin;
+    bool state;
+};</code></pre></figure>
+
+        <figure class="code"><figcaption>src/LED.cpp</figcaption><pre><code class="language-cpp">#include &lt;Arduino.h&gt;
+
+#include "LED.hpp"
+
+LED::LED(int pin)
+    : pin(pin), state(false) {
+}
+
+void LED::begin() {
+    pinMode(pin, OUTPUT);
+    off();
+}
+
+void LED::on() {
+    state = true;
+    digitalWrite(pin, HIGH);
+}
+
+void LED::off() {
+    state = false;
+    digitalWrite(pin, LOW);
+}
+
+void LED::toggle() {
+    if (state) {
+        off();
+    } else {
+        on();
+    }
+}</code></pre></figure>
+
+        <h2 id="motor">Motor</h2>
+
+        <figure class="code"><figcaption>include/Motor.hpp</figcaption><pre><code class="language-cpp">#pragma once
+
+class Motor {
+public:
+    explicit Motor(int pin);
+
+    void begin();
+    void setSpeed(int speed);
+    void stop();
+    int getSpeed() const;
+
+private:
+    int pin;
+    int speed;
+};</code></pre></figure>
+
+        <figure class="code"><figcaption>src/Motor.cpp</figcaption><pre><code class="language-cpp">#include &lt;Arduino.h&gt;
+
+#include "Motor.hpp"
+
+Motor::Motor(int pin)
+    : pin(pin), speed(0) {
+}
+
+void Motor::begin() {
+    stop();
+}
+
+void Motor::setSpeed(int speed) {
+    // 範囲の制限はクラスの中に閉じる（第8回）
+    if (speed &lt; 0) {
+        speed = 0;
+    }
+    if (speed &gt; 100) {
+        speed = 100;
+    }
+
+    this-&gt;speed = speed;
+    analogWrite(pin, this-&gt;speed * 255 / 100);
+}
+
+void Motor::stop() {
+    setSpeed(0);
+}
+
+int Motor::getSpeed() const {
+    return speed;
+}</code></pre></figure>
+
+        <p><code>setSpeed()</code>の引数名<code>speed</code>がメンバ変数と同じなので、メンバ側は<code>this-&gt;speed</code>と書いて区別している。引数名を<code>value</code>などに変えてもよい。</p>
+
+        <h2 id="controller">Controller</h2>
+
+        <figure class="code"><figcaption>include/Controller.hpp</figcaption><pre><code class="language-cpp">#pragma once
 
 #include "FlightMode.hpp"
 #include "IMU.hpp"
@@ -143,30 +277,65 @@ float IMU::getYaw() const {
 #include "Motor.hpp"
 #include "Sensor.hpp"
 
-LED led(LED_BUILTIN);
-Motor motor(24);
-IMU imu;
+class Controller {
+public:
+    Controller();
 
-Sensor* sensors[] = {&amp;imu};
-const int SENSOR_COUNT = sizeof(sensors) / sizeof(sensors[0]);
+    void begin();
+    void update();
 
-FlightMode mode = FlightMode::MANUAL;
+private:
+    void applyMode();
+    void advanceMode();
+    static const char* modeName(FlightMode mode);
 
-void setup() {
-    Serial.begin(115200);
+    LED led;
+    Motor motor;
+    IMU imu;
 
-    led.begin();
-    motor.begin();
+    static const int SENSOR_COUNT = 1;
+    Sensor* sensors[SENSOR_COUNT];
+
+    FlightMode mode;
+    int ticks;
+};</code></pre></figure>
+
+        <figure class="code"><figcaption>src/Controller.cpp</figcaption><pre><code class="language-cpp">#include &lt;Arduino.h&gt;
+
+#include "Controller.hpp"
+
+Controller::Controller()
+    : led(LED_BUILTIN), motor(24), sensors{&amp;imu}, mode(FlightMode::MANUAL), ticks(0) {
 }
 
-void loop() {
+void Controller::begin() {
+    led.begin();
+    motor.begin();
+
+    Serial.print("mode -&gt; ");
+    Serial.println(modeName(mode));
+}
+
+void Controller::update() {
+    // センサは種類を問わずまとめて読み直す（第13回）
     for (int i = 0; i &lt; SENSOR_COUNT; i++) {
         sensors[i]-&gt;update();
     }
 
+    applyMode();
+
+    Serial.print(modeName(mode));
+    Serial.print("  roll=");
+    Serial.println(imu.getRoll());
+
+    advanceMode();
+}
+
+void Controller::applyMode() {
     switch (mode) {
     case FlightMode::MANUAL:
         led.off();
+        motor.stop();
         break;
 
     case FlightMode::AUTO:
@@ -179,43 +348,80 @@ void loop() {
         motor.stop();
         break;
     }
+}
 
-    delay(50);
+void Controller::advanceMode() {
+    ticks++;
+    if (ticks &lt; 10) {
+        return;
+    }
+
+    ticks = 0;
+
+    switch (mode) {
+    case FlightMode::MANUAL:
+        mode = FlightMode::AUTO;
+        break;
+
+    case FlightMode::AUTO:
+        mode = FlightMode::LANDING;
+        break;
+
+    case FlightMode::LANDING:
+        mode = FlightMode::MANUAL;
+        break;
+    }
+
+    Serial.print("mode -&gt; ");
+    Serial.println(modeName(mode));
+}
+
+const char* Controller::modeName(FlightMode mode) {
+    switch (mode) {
+    case FlightMode::MANUAL:
+        return "MANUAL";
+
+    case FlightMode::AUTO:
+        return "AUTO";
+
+    case FlightMode::LANDING:
+        return "LANDING";
+    }
+
+    return "UNKNOWN";
 }</code></pre></figure>
 
-        <h2 id="main-cppが長くなってきたら">main.cppが長くなってきたら</h2>
+        <aside class="callout callout-note"><p class="callout-title">補足</p><p><code>applyMode()</code>・<code>advanceMode()</code>・<code>modeName()</code>は<code>Controller</code>の中でしか使わないので<code>private</code>にしている。<code>main.cpp</code>から見えるのは<code>begin()</code>と<code>update()</code>だけである。</p></aside>
 
-        <p>上の<code>main.cpp</code>には、まだ「モードごとの制御判断」が残っている。これを<code>Controller</code>クラスに移し、さらに全体を<code>Robot</code>がまとめると、<code>main.cpp</code>は次の形まで短くなる。</p>
+        <h2 id="main-cpp">main.cpp</h2>
 
-        <figure class="code"><pre><code class="language-cpp">#include "Robot.hpp"
+        <figure class="code"><figcaption>src/main.cpp</figcaption><pre><code class="language-cpp">#include &lt;Arduino.h&gt;
 
-Robot robot;
+#include "Controller.hpp"
+
+Controller controller;
 
 void setup() {
-    robot.initialize();
+    Serial.begin(115200);
+    delay(1000);
+
+    controller.begin();
 }
 
 void loop() {
-    robot.update();
+    controller.update();
+    delay(200);
 }</code></pre></figure>
 
-        <p>これが<a href="../final-project/index.html">最終課題</a>で目指す形である。</p>
+        <p>サンプルにあった「モードごとの判断」はすべて<code>Controller</code>に移り、<code>main.cpp</code>は部品を呼ぶだけになった。さらに全体を<code>Robot</code>がまとめる形にすれば、<code>setup()</code>で<code>robot.initialize()</code>、<code>loop()</code>で<code>robot.update()</code>を呼ぶだけになる。これが<a href="../final-project/index.html">最終課題</a>で目指す形である。</p>
 
-        <h2 id="使った機能の確認">使った機能の確認</h2>
+        <h2 id="困るところは解消されたか">困るところは解消されたか</h2>
 
-        <div class="table-wrap">
-        <table>
-          <thead><tr><th>要素</th><th>使っている機能</th><th>学んだ回</th></tr></thead>
-          <tbody>
-          <tr><td><code>LED</code> / <code>Motor</code></td><td>クラス・カプセル化・<code>.hpp</code> / <code>.cpp</code>分割</td><td>第6〜8回</td></tr>
-          <tr><td><code>Sensor</code></td><td>抽象クラス・純粋仮想関数</td><td>第12回</td></tr>
-          <tr><td><code>IMU</code></td><td>継承・<code>override</code></td><td>第10〜11回</td></tr>
-          <tr><td><code>sensors[]</code></td><td>ポリモーフィズム</td><td>第13回</td></tr>
-          <tr><td><code>FlightMode</code></td><td><code>enum class</code>による状態管理</td><td>第9回</td></tr>
-          <tr><td>全体の構成</td><td>1クラス1責務</td><td>第14回</td></tr>
-          </tbody>
-        </table>
-      </div>
+        <ul>
+        <li><code>roll</code>や<code>speed</code>はクラスの<code>private</code>に入り、外から書き換えられなくなった</li>
+        <li><code>FlightMode</code>は<code>enum class</code>なので、<code>mode = 5;</code>はコンパイルエラーになる</li>
+        <li>センサを増やすときは、新しいクラスを<code>Sensor</code>から派生させて<code>sensors[]</code>に足すだけで、読み直すループは変わらない</li>
+      </ul>
 
         <p>ここまで書けていれば、<a href="../checklist.html">到達度チェック</a>の「設計」の項目はほぼ埋まるはずである。</p>
 

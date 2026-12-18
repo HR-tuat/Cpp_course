@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="LED / Motor / Sensor / IMU / FlightMode の設計例。">
+  <meta name="description" content="作るクラスと仕事だけを示し、LED / Motor / Sensor / IMU / FlightMode のクラス設計を自分で行う。">
   <title>第15回 マイコン向け設計演習 | マイコンのためのC++講座</title>
   <script>
     // 保存済みのテーマと表示対象者を描画前に適用する（切り替え時のちらつき防止）
@@ -48,121 +48,143 @@
         <header class="page-head">
           <p class="eyebrow">第15回</p>
           <h1>マイコン向け設計演習</h1>
-          <p class="lead">これまでの要素を組み合わせ、マイコン向けのクラス群を組み立てる。</p>
+          <p class="lead">作るクラスと、それぞれの仕事だけが決まっている。クラスの形は自分で設計する。</p>
         </header>
 
-        <h2 id="ledクラス">LEDクラス</h2>
+        <aside class="callout callout-note"><p class="callout-title">この回の進め方</p><p>この回では<strong>作るクラスの名前と、それぞれが受け持つ仕事だけ</strong>を決めてある。メンバ関数の名前と引数、メンバ変数、何を<code>public</code>にして何を隠すか、継承をどう使うか、どのファイルに置くか——<strong>クラスの形はすべて自分で設計する</strong>。</p></aside>
 
-        <figure class="code"><pre><code class="language-cpp">class LED {
-public:
-    LED(int pin);
+        <h2 id="作るもの">作るもの</h2>
 
-    void on();
-    void off();
-    void toggle();
+        <p>小さな飛行ロボットの制御プログラムの骨組みを作る。<code>loop()</code>が1周するたびに、次の順で処理する。</p>
 
-private:
-    int pin;
-    bool state;
-};</code></pre></figure>
+        <ol>
+        <li>センサの値を読み直す</li>
+        <li>今の飛行モードに合わせて、LEDとモータを動かす</li>
+        <li>10周ごとに飛行モードを次へ進める（MANUAL → AUTO → LANDING → MANUAL …）</li>
+        <li>モード名とロール角をシリアルに出す</li>
+      </ol>
 
-        <h2 id="motorクラス">Motorクラス</h2>
-
-        <figure class="code"><pre><code class="language-cpp">class Motor {
-public:
-    Motor(int pin);
-
-    void setSpeed(int speed);
-    void stop();
-
-private:
-    int pin;
-    int speed;
-};</code></pre></figure>
-
-        <h2 id="sensorクラス">Sensorクラス</h2>
-
-        <figure class="code"><pre><code class="language-cpp">class Sensor {
-public:
-    virtual void update() = 0;
-};</code></pre></figure>
-
-        <h2 id="imu">IMU</h2>
-
-        <figure class="code"><pre><code class="language-cpp">class IMU : public Sensor {
-public:
-    void update() override;
-
-private:
-    float roll;
-    float pitch;
-    float yaw;
-};</code></pre></figure>
-
-        <h2 id="flightmode">FlightMode</h2>
-
-        <figure class="code"><pre><code class="language-cpp">enum class FlightMode {
-    MANUAL,
-    AUTO,
-    LANDING
-};</code></pre></figure>
-
-        <h2 id="組み合わせる">組み合わせる</h2>
-
-        <p>ここまでで、本講座で扱う道具がすべて出そろった。</p>
+        <p>モードごとのふるまいは次のとおり。</p>
 
         <div class="table-wrap">
         <table>
-          <thead><tr><th>要素</th><th>使っている機能</th><th>学んだ回</th></tr></thead>
+          <thead><tr><th>モード</th><th>LED</th><th>モータ</th></tr></thead>
           <tbody>
-          <tr><td><code>LED</code> / <code>Motor</code></td><td>クラス・カプセル化・<code>.hpp</code> / <code>.cpp</code>分割</td><td>第6〜8回</td></tr>
-          <tr><td><code>Sensor</code></td><td>抽象クラス・純粋仮想関数</td><td>第12回</td></tr>
-          <tr><td><code>IMU</code></td><td>継承・<code>override</code></td><td>第10〜11回</td></tr>
-          <tr><td><code>FlightMode</code></td><td><code>enum class</code>による状態管理</td><td>第9回</td></tr>
-          <tr><td>全体のまとめ役</td><td>1クラス1責務のクラス設計</td><td>第14回</td></tr>
+          <tr><td>MANUAL</td><td>消灯</td><td>停止</td></tr>
+          <tr><td>AUTO</td><td>点灯</td><td>速さ50</td></tr>
+          <tr><td>LANDING</td><td>1周ごとに点灯と消灯を入れ替える（点滅）</td><td>停止</td></tr>
           </tbody>
         </table>
       </div>
+
+        <h2 id="各クラスの仕事">各クラスの仕事</h2>
+
+        <p>次の5つを作る。ここに書いてあるのは「何をするか」だけで、「どう書くか」は書いていない。</p>
+
+        <h3 id="led">LED</h3>
+
+        <ul>
+        <li>つないだピンを指定して作る</li>
+        <li>点ける・消す・点灯と消灯を入れ替える、の3つができる</li>
+        <li>入れ替えるために、今点いているかどうかを自分で覚えている</li>
+      </ul>
+
+        <h3 id="motor">Motor</h3>
+
+        <ul>
+        <li>つないだピンを指定して作る</li>
+        <li>速さを0〜100で指示できる。範囲外の値が来たら0か100に丸める</li>
+        <li>止められる</li>
+        <li>今の速さを、外から勝手に書き換えられないようにする</li>
+      </ul>
+
+        <h3 id="sensor">Sensor</h3>
+
+        <ul>
+        <li>「値を読み直す」という手順を、<strong>どの種類のセンサにも共通の約束</strong>として決める</li>
+        <li>センサの種類が増えても、まとめ役はセンサの種類を気にせず全部を読み直せるようにする</li>
+        <li><code>Sensor</code>という名前のセンサそのものは存在しない</li>
+      </ul>
+
+        <h3 id="imu">IMU</h3>
+
+        <ul>
+        <li>センサの一種</li>
+        <li>読み直すたびに、姿勢（ロール・ピッチ・ヨー）を新しい値にする</li>
+        <li>姿勢は外から読めるが、外から書き換えることはできない</li>
+      </ul>
+
+        <h3 id="flightmode">FlightMode</h3>
+
+        <ul>
+        <li>飛行モードを表す</li>
+        <li>MANUAL / AUTO / LANDING の3つのどれかにしかならない</li>
+      </ul>
+
+        <p>上の5つ以外に、<strong>まとめ役</strong>（センサを読み直し、モードに合わせてLEDとモータを動かし、モードを進める役）がいる。まとめ役を<code>main.cpp</code>に書くか、クラスにするかも設計のうちである。</p>
+
+        <aside class="callout callout-tip"><p class="callout-title">ヒント</p><p>使える道具はこれまでの回にすべて出ている。クラスとカプセル化（第6〜8回）、<code>.hpp</code> / <code>.cpp</code>の分割（第7回）、<code>enum class</code>（第9回）、継承と<code>override</code>（第10〜11回）、抽象クラス（第12回）、ポリモーフィズム（第13回）、1クラス1責務（第14回）。<strong>どの道具をどのクラスで使うかも、自分で決める</strong>。</p></aside>
 
         <h2 id="動かして確かめる">動かして確かめる</h2>
 
         <p>演習に入る前に、まずこのサンプルを動かして結果を見る。<strong>追加の部品は要らない</strong>。光るのはボードに載っている内蔵LEDで、それ以外はシリアルモニタの出力で確かめられる。<code>code/examples/15-mcu-design/</code>を開き、<code>pio run -t upload</code>で書き込んでから<code>pio device monitor</code>で出力を見る（手順と、外付けのLEDなどをつなぐ場合は<a href="../guide/environment.html">開発環境</a>にまとめてある）。</p>
 
-        <figure class="diagram"><pre>code/examples/15-mcu-design/
-├── include/
-│   ├── Sensor.hpp      抽象クラス（第12回）
-│   ├── IMU.hpp         Sensor を継承（第10〜11回）
-│   ├── LED.hpp         クラス・カプセル化（第6〜8回）
-│   └── FlightMode.hpp  enum class（第9回）
-└── src/
-    ├── IMU.cpp / LED.cpp
-    └── main.cpp</pre></figure>
+        <p>このサンプルは、上の仕様を<strong>クラスを1つも使わずに</strong>書いたものである。グローバル変数と関数だけで書いてあり、動きはこれで完成している。演習では、<strong>この動きを変えずにクラスへ組み直す</strong>。</p>
 
-        <figure class="code"><figcaption>code/examples/15-mcu-design/src/main.cpp（loop()）</figcaption><pre><code class="language-cpp">void loop() {
-    // センサは種類を問わずまとめて更新する
-    for (int i = 0; i &lt; SENSOR_COUNT; i++) {
-        sensors[i]-&gt;update();
-    }
+        <figure class="code"><figcaption>code/examples/15-mcu-design/src/main.cpp（抜粋）</figcaption><pre><code class="language-cpp">// LED の仕事：点ける・消す・反転する。今点いているかを覚えておく
+const int LED_PIN = LED_BUILTIN;  // 内蔵LED
+bool ledState = false;
+
+void ledOn() { ... }
+void ledOff() { ... }
+void ledToggle() { ... }
+
+// Motor の仕事：速さ（0〜100）を指示する・止める。範囲外の値は丸める
+const int MOTOR_PIN = 24;  // モータ（つないでいない）
+int motorSpeed = 0;
+
+void motorSetSpeed(int speed) { ... }
+void motorStop() { ... }
+
+// IMU の仕事：読み直すたびに姿勢（ロール・ピッチ・ヨー）を新しくする
+float roll = 0.0f;
+float pitch = 0.0f;
+float yaw = 0.0f;
+
+void imuUpdate() { ... }
+
+// FlightMode の仕事：今の状態を MANUAL / AUTO / LANDING のどれかに限る
+// この版では int で持っているので、0〜2 以外の値も入ってしまう
+const int MODE_MANUAL = 0;
+const int MODE_AUTO = 1;
+const int MODE_LANDING = 2;
+
+int mode = MODE_MANUAL;
+
+void loop() {
+    imuUpdate();
 
     // 状態によってふるまいを変える
     switch (mode) {
-    case FlightMode::MANUAL:
-        led.off();
+    case MODE_MANUAL:
+        ledOff();
+        motorStop();
         break;
 
-    case FlightMode::AUTO:
-        led.on();
+    case MODE_AUTO:
+        ledOn();
+        motorSetSpeed(50);
         break;
 
-    case FlightMode::LANDING:
-        led.toggle();
+    case MODE_LANDING:
+        ledToggle();
+        motorStop();
         break;
     }
 
-    // IMUの値はまとめ役（この例では main.cpp）が取り出して使う
     Serial.print(modeName(mode));
     Serial.print("  roll=");
-    Serial.println(imu.getRoll());
+    Serial.println(roll);
 
     advanceMode();
     delay(200);
@@ -185,15 +207,20 @@ LANDING  roll=10.50</code></pre></figure>
 
         <ul>
         <li>10周ごとにモードが切り替わり、LEDの出方が変わる（消灯 → 点灯 → 点滅）</li>
-        <li><code>Sensor*</code>の配列、<code>enum class</code>、<code>LED</code>クラスが1つのプログラムで一緒に動いている</li>
-        <li><code>main.cpp</code>にはまだ「モードごとの判断」が残っている。これをどのクラスに移すべきかを考える</li>
-        <li>このサンプルには<code>Motor</code>がまだない。足すときにどのファイルを触ることになるかを見積もる</li>
+        <li>変数も関数もすべてグローバルにあり、<code>roll</code>や<code>motorSpeed</code>はどこからでも書き換えられてしまう</li>
+        <li><code>mode</code>は<code>int</code>なので、<code>mode = 5;</code>と書いてもコンパイルが通ってしまう</li>
+        <li>センサを1つ増やすと、<code>loop()</code>にも手を入れることになる</li>
       </ul>
-        <section class="exercise"><h3 class="exercise-title">演習：自分のクラス図を書く</h3><ul>
-        <li>上記5つを<code>.hpp</code> / <code>.cpp</code>に分割して実装する</li>
-        <li><code>main.cpp</code>が短く保たれているかを確認する</li>
-        <li>最終課題で作るものを想定し、クラス図を紙に書いてみる</li>
-      </ul><p>この演習がそのまま<a href="../final-project/index.html">最終課題</a>の下書きになる。</p><div class="solution-slot" data-solution></div></section>
+
+        <p>この「困るところ」を1つずつ解消するのが、クラスに組み直す理由である。</p>
+
+        <section class="exercise"><h3 class="exercise-title">演習：クラスを設計して組み直す</h3><ol>
+        <li>5つのクラス（とまとめ役）それぞれについて、<strong>持つデータ・公開するメンバ関数・隠すもの</strong>を決め、クラス図を紙に書く</li>
+        <li>クラスどうしの関係（どれがどれを継承するか、どれがどれを持つか）を図に書き込む</li>
+        <li>設計したクラスを<code>.hpp</code> / <code>.cpp</code>に分けて実装し、サンプルと<strong>同じ出力</strong>になることを確かめる</li>
+        <li>上の「確かめること」に挙げた困るところが、自分の設計で解消されているかを1つずつ確認する</li>
+        <li><code>main.cpp</code>がどこまで短くなったかを見る。まだ長いなら、何をどこへ移せるかを考える</li>
+      </ol><p>この演習がそのまま<a href="../final-project/index.html">最終課題</a>の下書きになる。設計に唯一の正解はない。解答例と違っても、なぜそう分けたかを説明できればよい。</p><div class="solution-slot" data-solution></div></section>
       </article>
 
       <nav class="pager" data-pager aria-label="前後のページ"></nav>
